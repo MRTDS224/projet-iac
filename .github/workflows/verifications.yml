@@ -1,6 +1,5 @@
 name: Vérifications
 
-# À chaque pull request vers main : contrôles statiques, puis les plans de dev et de prod.
 on:
   pull_request:
     branches: [main]
@@ -16,8 +15,10 @@ jobs:
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
-      # À compléter : installer tflint (terraform-linters/setup-tflint@v6)
-      #               et Python (actions/setup-python@v6)
+      - uses: terraform-linters/setup-tflint@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
 
       - name: terraform fmt
         run: terraform fmt -check -recursive terraform
@@ -29,15 +30,31 @@ jobs:
             terraform -chdir=terraform/envs/$env validate
           done
 
-      # À compléter : une étape par vérification, dans cet ordre
-      # - tflint, sur tout le dossier terraform
-      # - ansible-lint, dans le dossier ansible, avec un mot de passe de Vault factice
-      # - Checkov, lancé dans chaque dossier d'environnement
+      - name: tflint
+        run: tflint --chdir=terraform --recursive
+
+      - name: ansible-lint
+        working-directory: ansible
+        run: |
+          pip install --no-cache-dir ansible-lint
+          echo factice > "$RUNNER_TEMP/vault_pass"
+          export ANSIBLE_VAULT_PASSWORD_FILE="$RUNNER_TEMP/vault_pass"
+          ansible-galaxy collection install -r requirements.yml
+          ansible-lint
+
+      - name: Checkov
+        run: |
+          pip install --no-cache-dir checkov
+          for env in dev prod; do
+            checkov -d terraform/envs/$env --framework terraform --quiet --compact
+          done
 
   plan:
     needs: verifier
     runs-on: ubuntu-latest
-    # À compléter : les droits du jeton (lecture du dépôt, jeton OIDC)
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       matrix:
         env: [dev, prod]
@@ -46,7 +63,18 @@ jobs:
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
-      # À compléter : connexion à GCP par OIDC (google-github-actions/auth@v2),
-      # avec les variables GCP_WORKLOAD_IDENTITY_PROVIDER et GCP_SERVICE_ACCOUNT du dépôt
-      # À compléter : dans terraform/envs/${{ matrix.env }}, init, plan enregistré dans tfplan,
-      # puis le plan ajouté au résumé de l'exécution ($GITHUB_STEP_SUMMARY)
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Terraform plan (${{ matrix.env }})
+        working-directory: terraform/envs/${{ matrix.env }}
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -no-color -out=tfplan
+          {
+            echo "## Plan Terraform (${{ matrix.env }})"
+            echo '```'
+            terraform show -no-color tfplan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
