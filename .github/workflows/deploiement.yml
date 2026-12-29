@@ -1,0 +1,54 @@
+name: Déploiement
+
+# À chaque fusion dans main : dev, puis le plan de prod, puis prod après approbation.
+on:
+  push:
+    branches: [main]
+
+# Un seul déploiement à la fois, sans annuler celui qui tourne.
+concurrency:
+  group: deploiement
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      # À compléter : setup-terraform (sans wrapper), setup-python,
+      #               google-github-actions/auth@v2 avec GCP_WORKLOAD_IDENTITY_PROVIDER et GCP_SERVICE_ACCOUNT
+      # À compléter : init et apply sans confirmation dans terraform/envs/dev
+      # À compléter : écrire SSH_PRIVATE_KEY et VAULT_PASSWORD dans $RUNNER_TEMP,
+      #               en passant les secrets par env et avec umask 077
+      # À compléter : installer ansible-core, puis bash scripts/configurer.sh dev
+
+  plan-prod:
+    needs: dev
+    runs-on: ubuntu-latest
+    # À compléter : droits du jeton
+    steps:
+      - uses: actions/checkout@v6
+      # À compléter : setup-terraform (sans wrapper) et google-github-actions/auth@v2
+      # À compléter : plan de prod enregistré dans tfplan, ajouté au résumé,
+      #               puis envoyé comme artefact tfplan-prod gardé un jour
+
+  prod:
+    needs: plan-prod
+    runs-on: ubuntu-latest
+    # À compléter : l'environnement prod (le job attend l'approbation) et les droits du jeton
+    steps:
+      - uses: actions/checkout@v6
+      # À compléter : setup-terraform, setup-python, google-github-actions/auth@v2,
+      #               récupération de l'artefact tfplan-prod dans terraform/envs/prod,
+      #               init puis apply du plan enregistré,
+      #               secrets dans $RUNNER_TEMP, puis bash scripts/configurer.sh prod

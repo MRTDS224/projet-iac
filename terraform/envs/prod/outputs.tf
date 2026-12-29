@@ -1,0 +1,15 @@
+# À décommenter à l'étape 5, une fois l'IP publique écrite dans vm.tf :
+# tant que la ressource n'existe pas, terraform validate refuse cette référence.
+#
+output "public_ip" {
+  description = "IP publique de la VM"
+  value       = module.vm.public_ip
+}
+
+output "vpc_name" {
+  value = module.network.vpc_name
+}
+
+output "ssh_tag" {
+  value = module.network.ssh_tag
+}

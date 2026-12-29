@@ -1,0 +1,9 @@
+# Ansible
+*.retry
+
+# Seules les clés publiques vont dans le dépôt
+files/cles/*
+!files/cles/*.pub
+
+# Mot de passe de Vault
+.vault_pass*

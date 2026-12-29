@@ -1,0 +1,52 @@
+name: Vérifications
+
+# À chaque pull request vers main : contrôles statiques, puis les plans de dev et de prod.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      # À compléter : installer tflint (terraform-linters/setup-tflint@v6)
+      #               et Python (actions/setup-python@v6)
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive terraform
+
+      - name: terraform validate
+        run: |
+          for env in dev prod; do
+            terraform -chdir=terraform/envs/$env init -backend=false
+            terraform -chdir=terraform/envs/$env validate
+          done
+
+      # À compléter : une étape par vérification, dans cet ordre
+      # - tflint, sur tout le dossier terraform
+      # - ansible-lint, dans le dossier ansible, avec un mot de passe de Vault factice
+      # - Checkov, lancé dans chaque dossier d'environnement
+
+  plan:
+    needs: verifier
+    runs-on: ubuntu-latest
+    # À compléter : les droits du jeton (lecture du dépôt, jeton OIDC)
+    strategy:
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      # À compléter : connexion à GCP par OIDC (google-github-actions/auth@v2),
+      # avec les variables GCP_WORKLOAD_IDENTITY_PROVIDER et GCP_SERVICE_ACCOUNT du dépôt
+      # À compléter : dans terraform/envs/${{ matrix.env }}, init, plan enregistré dans tfplan,
+      # puis le plan ajouté au résumé de l'exécution ($GITHUB_STEP_SUMMARY)

@@ -1,0 +1,20 @@
+# TP3, partie 1 : configuration de la cible (VM du TP2, VM locale ou WSL).
+# Usage, depuis le dossier tp3 : ansible-playbook site.yml
+
+- name: Configuration de base
+  hosts: all
+  become: true
+  roles:
+    - common
+
+- name: Serveur PostgreSQL
+  hosts: db
+  become: true
+  roles:
+    - postgres
+
+- name: Application Streamlit
+  hosts: app
+  become: true
+  roles:
+    - app
