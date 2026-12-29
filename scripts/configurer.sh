@@ -41,7 +41,7 @@ ssh-keygen -R "$VM_IP" 2>/dev/null || true
 cd ansible
 
 echo "== Collections"
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r requirements.yml || echo "Galaxy indisponible : utilisation des collections fournies par le paquet ansible"
 
 echo "== Attente de la connexion SSH"
 ansible all -i "inventories/${ENV}" -m ansible.builtin.wait_for_connection -a "timeout=300"

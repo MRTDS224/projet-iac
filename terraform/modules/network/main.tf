@@ -17,10 +17,12 @@ resource "google_compute_network" "vpc" {
 }
 
 resource "google_compute_subnetwork" "subnet" {
-  name          = "snet-${var.prefix}"
-  ip_cidr_range = var.subnet_cidr
-  region        = var.region
-  network       = google_compute_network.vpc.id
+  # checkov:skip=CKV_GCP_26:journaux de flux VPC payants, trafic limite a SSH dans ce projet
+  name                     = "snet-${var.prefix}"
+  ip_cidr_range            = var.subnet_cidr
+  region                   = var.region
+  network                  = google_compute_network.vpc.id
+  private_ip_google_access = true
 }
 
 resource "google_compute_firewall" "ssh" {

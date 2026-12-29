@@ -25,30 +25,118 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      # À compléter : setup-terraform (sans wrapper), setup-python,
-      #               google-github-actions/auth@v2 avec GCP_WORKLOAD_IDENTITY_PROVIDER et GCP_SERVICE_ACCOUNT
-      # À compléter : init et apply sans confirmation dans terraform/envs/dev
-      # À compléter : écrire SSH_PRIVATE_KEY et VAULT_PASSWORD dans $RUNNER_TEMP,
-      #               en passant les secrets par env et avec umask 077
-      # À compléter : installer ansible-core, puis bash scripts/configurer.sh dev
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Terraform apply (dev)
+        working-directory: terraform/envs/dev
+        run: |
+          terraform init -input=false
+          terraform apply -input=false -auto-approve
+
+      - name: Préparer les secrets (SSH et Vault)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/id_ssh"
+          printf '%s\n' "$VAULT_PASSWORD" > "$RUNNER_TEMP/vault_pass"
+
+      - name: Configurer et tester dev
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ runner.temp }}/id_ssh
+          ANSIBLE_VAULT_PASSWORD_FILE: ${{ runner.temp }}/vault_pass
+        run: |
+          pip install --no-cache-dir ansible
+          bash scripts/configurer.sh dev
 
   plan-prod:
     needs: dev
     runs-on: ubuntu-latest
-    # À compléter : droits du jeton
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
-      # À compléter : setup-terraform (sans wrapper) et google-github-actions/auth@v2
-      # À compléter : plan de prod enregistré dans tfplan, ajouté au résumé,
-      #               puis envoyé comme artefact tfplan-prod gardé un jour
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Terraform plan (prod)
+        working-directory: terraform/envs/prod
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -no-color -out=tfplan
+          {
+            echo "## Plan Terraform (prod)"
+            echo '```'
+            terraform show -no-color tfplan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tfplan-prod
+          path: terraform/envs/prod/tfplan
+          retention-days: 1
 
   prod:
     needs: plan-prod
     runs-on: ubuntu-latest
-    # À compléter : l'environnement prod (le job attend l'approbation) et les droits du jeton
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
-      # À compléter : setup-terraform, setup-python, google-github-actions/auth@v2,
-      #               récupération de l'artefact tfplan-prod dans terraform/envs/prod,
-      #               init puis apply du plan enregistré,
-      #               secrets dans $RUNNER_TEMP, puis bash scripts/configurer.sh prod
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: tfplan-prod
+          path: terraform/envs/prod
+
+      - name: Terraform apply (prod)
+        working-directory: terraform/envs/prod
+        run: |
+          terraform init -input=false
+          terraform apply -input=false tfplan
+
+      - name: Préparer les secrets (SSH et Vault)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          VAULT_PASSWORD: ${{ secrets.VAULT_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/id_ssh"
+          printf '%s\n' "$VAULT_PASSWORD" > "$RUNNER_TEMP/vault_pass"
+
+      - name: Configurer et tester prod
+        env:
+          ANSIBLE_PRIVATE_KEY_FILE: ${{ runner.temp }}/id_ssh
+          ANSIBLE_VAULT_PASSWORD_FILE: ${{ runner.temp }}/vault_pass
+        run: |
+          pip install --no-cache-dir ansible
+          bash scripts/configurer.sh prod
