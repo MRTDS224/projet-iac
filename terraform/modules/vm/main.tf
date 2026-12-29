@@ -20,6 +20,8 @@ resource "google_compute_address" "pip" {
 }
 
 resource "google_compute_instance" "vm" {
+  # checkov:skip=CKV_GCP_40:IP publique voulue pour SSH et tunnel Streamlit, protegee par pare-feu
+  # checkov:skip=CKV_GCP_38:chiffrement par defaut Google suffisant pour ce TP, CSEK non necessaire
   name         = "vam-${var.prefix}"
   machine_type = var.machine_type
   zone         = var.zone
@@ -32,6 +34,12 @@ resource "google_compute_instance" "vm" {
     }
   }
 
+  shielded_instance_config {
+    enable_secure_boot          = true
+    enable_vtpm                 = true
+    enable_integrity_monitoring = true
+  }
+
   network_interface {
     subnetwork = var.subnet_id
     access_config {
@@ -40,7 +48,8 @@ resource "google_compute_instance" "vm" {
   }
 
   metadata = {
-    ssh-keys = "${var.admin_username}:${trimspace(var.ssh_public_key)}"
+    block-project-ssh-keys = "true"
+    ssh-keys               = "${var.admin_username}:${trimspace(var.ssh_public_key)}"
   }
 
   lifecycle {
